@@ -105,7 +105,9 @@ class _DriverScreenState extends ConsumerState<DriverScreen>
         hint: '4 chữ số trên app khách hàng',
         numeric: true,
       );
-      if (pin != null && mounted) await controller.start(pin);
+      if (pin != null && mounted) {
+        await controller.start(pin, expectedRide: ride);
+      }
     } else if (ride.status == 'IN_PROGRESS') {
       await controller.complete();
     }
@@ -537,24 +539,23 @@ class _DriverScreenState extends ConsumerState<DriverScreen>
                                     ?.any(
                                       (p) =>
                                           p.path ==
-                                          '/payments/${ride.payment!.id}/cash-collections',
+                                          ride.payment!.cashCollectionPath,
                                     ) ??
                                 false)
                         ? null
                         : () async {
-                            final input = await askText(
+                            final payment = ride.payment!;
+                            final amount = await askCashAmount(
                               context,
-                              'Thực tế đã thu (VND)',
-                              hint: 'Tối đa ${ride.payment!.remaining} đồng',
-                              numeric: true,
+                              payment,
                             );
-                            final amount = int.tryParse(input ?? '');
-                            if (amount != null) {
+                            if (mounted && amount != null) {
                               await controller.cash(
                                 amount,
-                                amount == ride.payment!.remaining
+                                amount == payment.remaining
                                     ? 'FULL_AMOUNT_RECEIVED'
                                     : 'PARTIAL_OR_UNPAID',
+                                expectedPayment: payment,
                               );
                             }
                           },
@@ -572,7 +573,7 @@ class _DriverScreenState extends ConsumerState<DriverScreen>
               ],
               if (!ride.active)
                 TextButton(
-                  onPressed: controller.dismissRide,
+                  onPressed: s.busy ? null : controller.dismissRide,
                   child: const Text('Quay lại nhận chuyến'),
                 ),
             ],

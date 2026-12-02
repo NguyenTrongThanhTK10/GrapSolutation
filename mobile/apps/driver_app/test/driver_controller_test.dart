@@ -36,6 +36,7 @@ class RidesFake implements RideRepository {
   RideSnapshot? current = snapshot('DRIVER_ARRIVED', 3);
   Completer<RideSnapshot?>? nextActive;
   RideSnapshot? completed;
+  Completer<RideSnapshot>? nextDetail;
   final records = <RideSnapshot>[];
   Completer<void>? supportWait;
   @override
@@ -68,6 +69,7 @@ class RidesFake implements RideRepository {
 
   @override
   Future<RideSnapshot> detail(String id) async {
+    if (nextDetail case final pending?) return pending.future;
     if (failDetail) {
       throw const Failure('NETWORK_ERROR', 'Chưa tải được chi tiết');
     }
@@ -407,6 +409,31 @@ void main() {
     active.dispose();
     await rides.updatesController.close();
   });
+  test(
+    'an in-flight ride detail refresh keeps the newest published GPS',
+    () async {
+      final rides = RidesFake();
+      final c = await setup(rides, drivers: DriversFake()..online = true);
+      addTearDown(() async {
+        c.dispose();
+        await rides.updatesController.close();
+      });
+      final controller = c.read(driverControllerProvider.notifier);
+      rides.current = null;
+      rides.nextDetail = Completer<RideSnapshot>();
+      final refresh = controller.refresh();
+      await Future<void>.delayed(Duration.zero);
+      await controller.publishLocation();
+      final position = c.read(driverControllerProvider).value!.position;
+      expect(position, isNotNull);
+
+      rides.nextDetail!.complete(snapshot('COMPLETED', 5));
+      await refresh;
+      final state = c.read(driverControllerProvider).value!;
+      expect(state.position, same(position));
+      expect(state.ride!.status, 'COMPLETED');
+    },
+  );
   test(
     'released assignment disappears when snapshot access is revoked',
     () async {

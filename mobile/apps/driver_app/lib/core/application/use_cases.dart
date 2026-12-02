@@ -82,3 +82,39 @@ class DriverUseCases {
     position: developmentPosition ?? await location.current(),
   );
 }
+
+class CollectDriverCash {
+  final RideRepository rides;
+  final RecoveryRepository recovery;
+  const CollectDriverCash(this.rides, this.recovery);
+
+  Future<void> call(
+    PaymentSnapshot payment,
+    int amount, [
+    String? reason,
+  ]) async {
+    if (amount < 0 || amount > payment.remaining || payment.remaining <= 0) {
+      throw const Failure(
+        'INVALID_AMOUNT',
+        'Số tiền không hợp lệ hoặc vượt số còn phải thu.',
+      );
+    }
+    final pending = await recovery.pending();
+    if (pending.any(
+      (operation) => operation.path == payment.cashCollectionPath,
+    )) {
+      throw const Failure(
+        'PAYMENT_CONFIRMATION_PENDING',
+        'Có thao tác thu tiền chưa xác nhận. Hãy kiểm tra hoặc gửi lại thao tác đang chờ trước khi thu thêm.',
+      );
+    }
+    await rides.cash(
+      payment,
+      amount,
+      reason ??
+          (amount == payment.remaining
+              ? 'FULL_AMOUNT_RECEIVED'
+              : 'PARTIAL_OR_UNPAID'),
+    );
+  }
+}

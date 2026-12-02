@@ -180,7 +180,7 @@ class ApiRideRepository implements RideRepository {
   @override
   Future<void> cash(PaymentSnapshot payment, int amount, String reason) async {
     await _client.request(
-      '/payments/${payment.id}/cash-collections',
+      payment.cashCollectionPath,
       method: 'POST',
       idempotent: true,
       body: {

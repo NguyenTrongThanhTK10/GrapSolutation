@@ -52,7 +52,10 @@ final deletionRequestsProvider = FutureProvider<List<DeletionStatus>>((ref) {
   ref.watch(sessionProvider);
   return ref.watch(journeyRepositoryProvider).deletionRequests();
 });
-final receiptProvider = FutureProvider.family<RideReceipt, String>((ref, id) {
+final receiptProvider = FutureProvider.autoDispose.family<RideReceipt, String>((
+  ref,
+  id,
+) {
   ref.watch(sessionProvider);
   return ref.watch(journeyRepositoryProvider).receipt(id);
 });
@@ -84,6 +87,12 @@ final driverUseCasesProvider = Provider(
     ref.watch(rideRepositoryProvider),
     ref.watch(driverRepositoryProvider),
     ref.watch(locationProvider),
+  ),
+);
+final collectDriverCashProvider = Provider(
+  (ref) => CollectDriverCash(
+    ref.watch(rideRepositoryProvider),
+    ref.watch(recoveryRepositoryProvider),
   ),
 );
 final sessionProvider = AsyncNotifierProvider<SessionController, GrapUser?>(

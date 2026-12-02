@@ -64,6 +64,7 @@ Customer gọi `SubscribeNearby(latitude, longitude)` để nhận thông báo c
 `GET /rides?status=COMPLETED&from=<UTC>&to=<UTC>&pageSize=20&cursor=<encoded>` trả `items`, `nextCursor`, `hasMore`, `serverTime`. `from` bao gồm, `to` loại trừ; ngày bắt đầu phải nhỏ hơn ngày kết thúc. Không truyền status để lấy tất cả; `ACTIVE` gộp trạng thái đang diễn ra. pageSize giới hạn 1–100. Cursor có chữ ký và gắn actor/role/bộ lọc; URL-encode giá trị nguyên vẹn, không dùng lại sau khi đổi filter. Cursor giả hoặc sai scope trả `INVALID_CURSOR` 400. Sắp giảm dần CreatedAt rồi ID, không dùng offset.
 
 - `GET /rides/{id}`, `/events`, `/receipt`: snapshot/timeline có kiểm tra quyền.
+- Snapshot của chuyến có thanh toán trả `payment.canCollectCash` để app hiển thị nút ghi nhận thực thu. Cờ này chỉ bật cho tài xế có quyền thu tiền của chuyến đã hoàn tất. `POST /payments/{id}/cash-collections` kiểm tra lại quyền và số tiền còn phải thu.
 - `GET /rides/{id}/ratings/me`: đánh giá hiện tại, `canEdit`, `editableUntil`.
 - `POST /rides/{id}/ratings`: `{stars:1..5,comment:<tối đa 1000 ký tự>}`. Tạo/cập nhật một record của tác giả; cửa sổ hiện tại 24 giờ tính từ EndedAt của chuyến COMPLETED.
 

@@ -56,6 +56,13 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
     final snapshot = ref.watch(customerControllerProvider);
     final booking = snapshot.asData?.value;
 
+    ref.listen(customerControllerProvider, (previous, next) {
+      if (tab == 0 &&
+          previous?.value?.quoteOptions.isNotEmpty != true &&
+          next.value?.quoteOptions.isNotEmpty == true) {
+        unawaited(_scrollToVehicleOptions());
+      }
+    });
     ref.listen(pushIntentProvider, (previous, next) {
       if (next == null ||
           ref.read(sessionProvider).value?.id != next.message.userId) {
@@ -124,7 +131,7 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
               loadingQuotes: booking.pricing,
               onChooseRoute: () =>
                   _choosePlace(booking, pickup: booking.pickup == null),
-              onQuote: _showPrices,
+              onQuote: controller.quote,
               onBook: controller.book,
             ),
           NavigationBar(
@@ -216,15 +223,14 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
     );
   }
 
-  Future<void> _showPrices() async {
-    await controller.quote();
+  Future<void> _scrollToVehicleOptions() async {
+    await WidgetsBinding.instance.endOfFrame;
     if (!mounted ||
         tab != 0 ||
         ref.read(customerControllerProvider).value?.quoteOptions.isNotEmpty !=
             true) {
       return;
     }
-    await WidgetsBinding.instance.endOfFrame;
     final heading = _vehicleHeading.currentContext;
     if (heading != null && heading.mounted) {
       await Scrollable.ensureVisible(
@@ -471,7 +477,7 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
             loading: s.pricing,
             availability: availability,
           ),
-          if (quotes.length > 1)
+          if (!s.pricing && quotes.length > 1)
             Align(
               alignment: Alignment.centerRight,
               child: ExpiryBuilder(
@@ -651,7 +657,9 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
                           context,
                           'Lý do hủy chuyến',
                         );
-                        if (reason != null) await controller.cancel(reason);
+                        if (mounted && reason != null) {
+                          await controller.cancel(reason, rideId: ride.id);
+                        }
                       },
                 child: const Text('Hủy chuyến · Miễn phí'),
               ),

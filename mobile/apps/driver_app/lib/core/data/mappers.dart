@@ -73,6 +73,7 @@ RideSnapshot rideFromJson(Json j) {
             status: p['status'] as String,
             payable: (p['payableAmount'] as num).toInt(),
             paid: (p['paidAmount'] as num).toInt(),
+            canCollectCash: p['canCollectCash'] == true,
           ),
   );
 }

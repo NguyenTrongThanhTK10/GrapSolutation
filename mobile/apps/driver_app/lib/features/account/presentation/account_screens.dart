@@ -748,7 +748,8 @@ class NotificationsScreen extends ConsumerWidget {
 
 class GrapRecoveryBanner extends ConsumerStatefulWidget {
   final Future<void> Function() onRecovered;
-  const GrapRecoveryBanner({super.key, required this.onRecovered});
+  final String? path;
+  const GrapRecoveryBanner({super.key, required this.onRecovered, this.path});
   @override
   ConsumerState<GrapRecoveryBanner> createState() => _RecoveryState();
 }
@@ -758,7 +759,15 @@ class _RecoveryState extends ConsumerState<GrapRecoveryBanner> {
   String? error;
   @override
   Widget build(BuildContext context) {
-    final operations = ref.watch(pendingOperationsProvider);
+    final operations = ref
+        .watch(pendingOperationsProvider)
+        .whenData(
+          (items) => widget.path == null
+              ? items
+              : items
+                    .where((operation) => operation.path == widget.path)
+                    .toList(),
+        );
     return operations.maybeWhen(
       data: (items) => items.isEmpty
           ? const SizedBox.shrink()
@@ -767,7 +776,9 @@ class _RecoveryState extends ConsumerState<GrapRecoveryBanner> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   GrapNotice(
-                    '${items.length} thao tác chưa được xác nhận. Nội dung và khóa gốc được lưu trên thiết bị; kiểm tra lại trước khi tiếp tục chuyến mới.',
+                    widget.path == null
+                        ? '${items.length} thao tác chưa được xác nhận. Nội dung và khóa gốc được lưu trên thiết bị; kiểm tra lại trước khi tiếp tục chuyến mới.'
+                        : 'Khoản thu này đang chờ xác nhận. Gửi lại thao tác gốc để kiểm tra kết quả.',
                   ),
                   if (error != null) GrapNotice(error!, error: true),
                   FilledButton(

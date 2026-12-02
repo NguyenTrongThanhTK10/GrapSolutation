@@ -112,18 +112,18 @@ class RideServicePicker extends StatelessWidget {
   );
 
   Widget _price(String code) {
-    if (loading) {
-      return const Text(
-        'Đang lấy giá…',
-        style: TextStyle(fontSize: 13, color: grapMuted),
-      );
-    }
     final quote = quotes[code];
     if (quote == null) {
-      return errors.containsKey(code)
+      if (errors.containsKey(code)) {
+        return const Text(
+          'Chưa có giá',
+          style: TextStyle(fontSize: 13, color: grapWarning),
+        );
+      }
+      return loading
           ? const Text(
-              'Chưa có giá',
-              style: TextStyle(fontSize: 13, color: grapWarning),
+              'Đang lấy giá…',
+              style: TextStyle(fontSize: 13, color: grapMuted),
             )
           : const SizedBox.shrink();
     }

@@ -121,7 +121,113 @@ class ReviewFake implements RideRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class DriverSession extends SessionController {
+  @override
+  Future<GrapUser?> build() async =>
+      const GrapUser(id: 'driver', name: 'Tài xế', role: 'Driver');
+}
+
+class CashJourneyFake extends JourneyFake {
+  int paid = 5000;
+
+  RideSnapshot completed(String id) => RideSnapshot(
+    id: id,
+    code: 'GR-$id',
+    status: 'COMPLETED',
+    service: 'BIKE',
+    version: 1,
+    pickup: point,
+    dropoff: point,
+    fare: const Fare(payable: 20000, gross: 20000, commission: 3000),
+    createdAt: DateTime.utc(2026, 11, 3),
+    payment: PaymentSnapshot(
+      id: 'payment',
+      status: paid == 20000 ? 'SUCCEEDED' : 'PENDING',
+      payable: 20000,
+      paid: paid,
+      canCollectCash: true,
+    ),
+  );
+
+  @override
+  Future<RideReceipt> receipt(String id) async =>
+      RideReceipt(completed(id), [], null, '', false, null);
+}
+
+class CashRidesFake extends ReviewFake implements RecoveryRepository {
+  final CashJourneyFake journey;
+  CashRidesFake(this.journey);
+  int cashCalls = 0;
+
+  @override
+  Future<RideSnapshot> detail(String id) async => journey.completed(id);
+
+  @override
+  Future<List<PendingOperation>> pending() async => [];
+
+  @override
+  Future<void> cash(PaymentSnapshot payment, int amount, String reason) async {
+    cashCalls++;
+    expect(payment.paid, journey.paid);
+    expect(reason, 'FULL_AMOUNT_RECEIVED');
+    journey.paid += amount;
+  }
+}
+
 void main() {
+  testWidgets(
+    'receipt validates the amount and asks for confirmation again if the balance changes',
+    (t) async {
+      final repo = CashJourneyFake();
+      final rides = CashRidesFake(repo);
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            journeyRepositoryProvider.overrideWithValue(repo),
+            rideRepositoryProvider.overrideWithValue(rides),
+            recoveryRepositoryProvider.overrideWithValue(rides),
+            sessionProvider.overrideWith(DriverSession.new),
+          ],
+          child: MaterialApp(
+            theme: grapTheme(),
+            home: const RideReceiptScreen(rideId: 'old-ride'),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final collect = find.widgetWithText(FilledButton, 'Ghi nhận thực thu');
+      await t.scrollUntilVisible(collect.hitTestable(), 150);
+      await t.tap(collect);
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField), '15500');
+      await t.tap(find.text('Xác nhận'));
+      await t.pumpAndSettle();
+      expect(find.text('Nhập số tiền từ 0 đến 15000 đồng.'), findsOneWidget);
+
+      repo.paid = 10000;
+      await t.enterText(find.byType(TextField), '10000');
+      await t.tap(find.text('Xác nhận'));
+      await t.pumpAndSettle();
+      expect(rides.cashCalls, 0);
+      expect(
+        find.textContaining('Khoản thanh toán đã thay đổi'),
+        findsOneWidget,
+      );
+
+      await t.scrollUntilVisible(collect.hitTestable(), 150);
+      await t.tap(collect);
+      await t.pumpAndSettle();
+      expect(find.text('Tối đa 10000 đồng'), findsOneWidget);
+      await t.enterText(find.byType(TextField), '10000');
+      await t.tap(find.text('Xác nhận'));
+      await t.pumpAndSettle();
+      expect(rides.cashCalls, 1);
+      expect(repo.paid, 20000);
+      expect(collect, findsNothing);
+      expect(find.text('Đã ghi nhận tiền mặt.'), findsOneWidget);
+    },
+  );
+
   testWidgets('a version conflict locks stale edits and offers a fresh list', (
     t,
   ) async {

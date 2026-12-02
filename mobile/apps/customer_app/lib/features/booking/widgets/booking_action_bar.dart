@@ -93,7 +93,7 @@ class BookingActionBar extends StatelessWidget {
           ],
         ),
         action: FilledButton(
-          onPressed: busy || loadingQuotes
+          onPressed: busy || (loadingQuotes && seconds == 0)
               ? null
               : seconds == 0
               ? onQuote

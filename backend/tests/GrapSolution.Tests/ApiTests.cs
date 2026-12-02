@@ -1,20 +1,31 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using GrapSolution.Domain;
 using GrapSolution.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Xunit;
 namespace GrapSolution.Tests;
 
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     private readonly string databasePath = Path.Combine(Path.GetTempPath(), "grap-tests-" + Guid.NewGuid() + ".db");
-    protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Development").UseSetting("ConnectionStrings:Sqlite", "Data Source=" + databasePath + ";Foreign Keys=True;Default Timeout=30").UseSetting("DataProtection:KeyPath", Path.Combine(Path.GetTempPath(), "grap-test-keys"));
+    protected override void ConfigureWebHost(IWebHostBuilder builder) => builder.UseEnvironment("Development").UseSetting("ConnectionStrings:Sqlite", "Data Source=" + databasePath + ";Foreign Keys=True;Default Timeout=30;Pooling=False").UseSetting("DataProtection:KeyPath", Path.Combine(Path.GetTempPath(), "grap-test-keys"));
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        builder.ConfigureHostConfiguration(config => config.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Auth:SigningKey"] = Convert.ToHexString(RandomNumberGenerator.GetBytes(48))
+        }));
+        return base.CreateHost(builder);
+    }
     protected override void Dispose(bool disposing) { base.Dispose(disposing); if (File.Exists(databasePath)) File.Delete(databasePath); }
 }
 public sealed class ApiTests(ApiFactory factory) : IClassFixture<ApiFactory>

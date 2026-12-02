@@ -305,6 +305,8 @@ class RideReceiptScreen extends ConsumerWidget {
                         _money('Nghĩa vụ thanh toán', r.payment!.payable),
                         _money('Đã thu tiền mặt', r.payment!.paid),
                         _money('Còn phải trả', r.payment!.remaining),
+                        if (r.payment!.canCollectCash)
+                          _ReceiptCashAction(rideId: r.id, payment: r.payment!),
                       ] else
                         Text(
                           r.active
@@ -408,6 +410,98 @@ class RideReceiptScreen extends ConsumerWidget {
       ],
     ),
   );
+}
+
+class _ReceiptCashAction extends ConsumerStatefulWidget {
+  final String rideId;
+  final PaymentSnapshot payment;
+  const _ReceiptCashAction({required this.rideId, required this.payment});
+
+  @override
+  ConsumerState<_ReceiptCashAction> createState() => _ReceiptCashActionState();
+}
+
+class _ReceiptCashActionState extends ConsumerState<_ReceiptCashAction> {
+  bool busy = false;
+
+  Future<void> _refresh() async {
+    if (!mounted) return;
+    final receipt = receiptProvider(widget.rideId);
+    ref.invalidate(receipt);
+    await ref.read(receipt.future);
+  }
+
+  Future<void> _collect() async {
+    final rideId = widget.rideId;
+    final payment = widget.payment;
+    final amount = await askCashAmount(context, payment);
+    if (!mounted || amount == null || busy) return;
+    setState(() => busy = true);
+    try {
+      final fresh = await ref.read(rideRepositoryProvider).detail(rideId);
+      if (!mounted) return;
+      final currentPayment = fresh.payment;
+      if (currentPayment == null ||
+          !currentPayment.canCollectCash ||
+          !currentPayment.matchesBalance(payment)) {
+        await _refresh();
+        throw const Failure(
+          'PAYMENT_CHANGED',
+          'Khoản thanh toán đã thay đổi. Vui lòng kiểm tra số tiền còn phải thu.',
+        );
+      }
+      await ref.read(collectDriverCashProvider)(currentPayment, amount);
+      if (!mounted) return;
+      ref.invalidate(rideStatisticsProvider);
+      _showMessage('Đã ghi nhận tiền mặt.');
+      await _refresh();
+    } catch (error) {
+      if (mounted) _showMessage(error.toString());
+    } finally {
+      if (mounted) {
+        ref.invalidate(pendingOperationsProvider);
+        setState(() => busy = false);
+      }
+    }
+  }
+
+  void _showMessage(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final payment = widget.payment;
+    final pending = ref.watch(pendingOperationsProvider).value;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GrapRecoveryBanner(
+          path: payment.cashCollectionPath,
+          onRecovered: () async {
+            if (!mounted) return;
+            ref.invalidate(rideStatisticsProvider);
+            await _refresh();
+          },
+        ),
+        if (payment.remaining > 0)
+          FilledButton(
+            onPressed:
+                busy ||
+                    pending == null ||
+                    pending.any(
+                      (operation) =>
+                          operation.path == payment.cashCollectionPath,
+                    )
+                ? null
+                : _collect,
+            child: Text(busy ? 'Đang ghi nhận…' : 'Ghi nhận thực thu'),
+          ),
+      ],
+    );
+  }
 }
 
 String _eventLabel(String value) =>

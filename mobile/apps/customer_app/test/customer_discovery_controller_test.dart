@@ -127,6 +127,30 @@ void main() {
     await controller.book();
     expect(rides.booked!.id, 'quote-CAR_7');
   });
+  test(
+    'the selected quote can be booked while other quotes are pending',
+    () async {
+      final rides = PricingRides()..hold = true;
+      final c = await setupCustomer(rides);
+      final controller = c.read(customerControllerProvider.notifier);
+      final comparison = controller.quote();
+      rides.pending[0].complete(rides.price('BIKE'));
+      await Future<void>.delayed(Duration.zero);
+      expect(c.read(customerControllerProvider).value!.pricing, isTrue);
+      expect(c.read(customerControllerProvider).value!.quote!.id, 'quote-BIKE');
+
+      await controller.book();
+      rides.pending[1].complete(rides.price('CAR_4'));
+      rides.pending[2].complete(rides.price('CAR_7'));
+      await comparison;
+
+      final state = c.read(customerControllerProvider).value!;
+      expect(rides.booked!.id, 'quote-BIKE');
+      expect(state.ride!.status, 'SEARCHING');
+      expect(state.pricing, isFalse);
+      expect(state.quoteOptions, isEmpty);
+    },
+  );
   test('changing the route during slow comparison invalidates all old prices without blocking selection', () async {
     final rides = PricingRides()..hold = true;
     final c = await setupCustomer(rides);

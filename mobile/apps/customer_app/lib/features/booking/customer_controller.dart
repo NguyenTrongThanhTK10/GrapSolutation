@@ -138,10 +138,10 @@ class CustomerController extends AsyncNotifier<CustomerState> {
   }
 
   void selectPickup(Place p) {
-    _revision++;
-    _priceRevision++;
     final s = state.value;
-    if (s != null && !s.busy) {
+    if (s != null && !s.busy && s.ride?.active != true) {
+      _revision++;
+      _priceRevision++;
       state = AsyncData(
         s.copyWith(
           pickup: p,
@@ -154,10 +154,10 @@ class CustomerController extends AsyncNotifier<CustomerState> {
   }
 
   void selectDropoff(Place p) {
-    _revision++;
-    _priceRevision++;
     final s = state.value;
-    if (s != null && !s.busy) {
+    if (s != null && !s.busy && s.ride?.active != true) {
+      _revision++;
+      _priceRevision++;
       state = AsyncData(
         s.copyWith(
           dropoff: p,
@@ -171,9 +171,9 @@ class CustomerController extends AsyncNotifier<CustomerState> {
 
   void selectService(String value) {
     if (!const ['BIKE', 'CAR_4', 'CAR_7'].contains(value)) return;
-    _revision++;
     final s = state.value;
     if (s != null && !s.busy) {
+      _revision++;
       state = AsyncData(
         s.copyWith(
           service: value,
@@ -201,12 +201,17 @@ class CustomerController extends AsyncNotifier<CustomerState> {
           _supplementalAt = null;
         }
         state = AsyncData(
-          result.copyWith(busy: false, message: result.message),
+          result.copyWith(
+            busy: false,
+            error: result.error,
+            message: result.message,
+          ),
         );
       }
     } catch (e) {
       if (ref.mounted && generation == _generation) {
-        state = AsyncData(current.copyWith(busy: false, error: e.toString()));
+        final latest = state.value ?? current;
+        state = AsyncData(latest.copyWith(busy: false, error: e.toString()));
         if (e is Failure &&
             [
               'ACTIVE_RIDE_EXISTS',
@@ -252,24 +257,44 @@ class CustomerController extends AsyncNotifier<CustomerState> {
       return;
     }
     final generation = _generation, priceRevision = ++_priceRevision;
-    _revision++;
     state = AsyncData(s.copyWith(pricing: true, clearPrices: true));
-    const codes = ['BIKE', 'CAR_4', 'CAR_7'];
-    late List<LoadResult<QuoteSnapshot>> results;
+    final useCases = ref.read(customerUseCasesProvider);
+    bool isCurrent() =>
+        ref.mounted &&
+        generation == _generation &&
+        priceRevision == _priceRevision &&
+        state.value != null &&
+        state.value!.ride?.active != true;
     try {
-      results = await Future.wait([
-        for (final code in codes)
-          LoadResult.capture(
-            () => ref
-                .read(customerUseCasesProvider)
-                .quote(s.pickup!, s.dropoff!, code),
-          ),
-      ]);
+      await Future.wait([
+        for (final code in const ['BIKE', 'CAR_4', 'CAR_7'])
+          () async {
+            final result = await LoadResult.capture(
+              () => useCases.quote(s.pickup!, s.dropoff!, code),
+            );
+            if (!isCurrent()) return;
+            final current = state.value!;
+            final options = {...current.quoteOptions};
+            final errors = {...current.quoteErrors};
+            if (result.value case final quote?) {
+              options[code] = quote;
+            } else {
+              errors[code] = result.error.toString();
+            }
+            state = AsyncData(
+              current.copyWith(
+                quoteOptions: options,
+                quoteErrors: errors,
+                quote: options[current.service],
+                error: code == current.service ? errors[code] : current.error,
+                message: current.message,
+              ),
+            );
+          }(),
+      ], eagerError: true);
     } catch (e) {
-      if (ref.mounted &&
-          generation == _generation &&
-          priceRevision == _priceRevision &&
-          state.value != null) {
+      if (isCurrent()) {
+        _priceRevision++;
         state = AsyncData(
           state.value!.copyWith(
             pricing: false,
@@ -280,59 +305,41 @@ class CustomerController extends AsyncNotifier<CustomerState> {
       }
       return;
     }
-    if (!ref.mounted ||
-        generation != _generation ||
-        priceRevision != _priceRevision ||
-        state.value == null) {
-      return;
-    }
-    final options = <String, QuoteSnapshot>{}, errors = <String, String>{};
-    for (var i = 0; i < codes.length; i++) {
-      final result = results[i];
-      if (result.value != null) {
-        options[codes[i]] = result.value!;
-      } else {
-        errors[codes[i]] = result.error.toString();
-      }
-    }
+    if (!isCurrent()) return;
     final current = state.value!;
-    if (current.ride?.active == true) {
-      state = AsyncData(current.copyWith(pricing: false, clearPrices: true));
-      return;
-    }
     state = AsyncData(
       current.copyWith(
         pricing: false,
-        quoteOptions: options,
-        quoteErrors: errors,
-        quote: options[current.service],
-        clearQuote: !options.containsKey(current.service),
-        error: errors[current.service],
+        error: current.error,
+        message: current.message,
       ),
     );
   }
 
   Future<void> book() => _command((s) async {
-    if (s.pricing) {
-      throw const Failure('QUOTE_PENDING', 'Đang so sánh giá. Vui lòng chờ.');
-    }
+    if (s.ride?.active == true) return s;
     if (s.quote == null) {
+      if (s.pricing) {
+        throw const Failure('QUOTE_PENDING', 'Đang lấy giá cho loại xe này.');
+      }
       throw const Failure('QUOTE_REQUIRED', 'Vui lòng xem giá trước khi đặt.');
     }
+    final ride = await ref.read(customerUseCasesProvider).book(s.quote!);
+    return s.copyWith(ride: ride, clearPrices: true, pricing: false);
+  });
+  Future<void> cancel(String reason, {String? rideId}) => _command((s) async {
+    final ride = s.ride;
+    if (rideId != null && ride?.id != rideId) {
+      throw const Failure(
+        'RIDE_CHANGED',
+        'Chuyến đã thay đổi. Vui lòng kiểm tra lại.',
+      );
+    }
+    if (ride == null) return s;
     return s.copyWith(
-      ride: await ref.read(customerUseCasesProvider).book(s.quote!),
-      clearQuote: true,
+      ride: await ref.read(customerUseCasesProvider).cancel(ride, reason),
     );
   });
-  Future<void> cancel(String reason) => _command(
-    (s) async => s.ride == null
-        ? s
-        : s.copyWith(
-            ride: await ref
-                .read(customerUseCasesProvider)
-                .cancel(s.ride!, reason),
-          ),
-  );
   Future<void> refresh({bool forceSupplemental = true}) async {
     if (_refreshGeneration == _generation ||
         state.value == null ||
@@ -428,6 +435,8 @@ class CustomerController extends AsyncNotifier<CustomerState> {
         state.value!.copyWith(
           ride: shown,
           clearRide: shown == null,
+          clearPrices: shown?.active == true,
+          pricing: shown?.active == true ? false : null,
           history: history,
           places: places,
           demo: demo,

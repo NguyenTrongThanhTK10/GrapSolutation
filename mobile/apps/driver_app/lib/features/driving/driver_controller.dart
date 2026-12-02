@@ -346,7 +346,7 @@ class DriverController extends AsyncNotifier<DriverViewState> {
         return;
       }
       state = AsyncData(
-        s.copyWith(
+        state.value!.copyWith(
           availability: availability.value,
           ride: shown,
           clearRide: shown == null,
@@ -504,13 +504,22 @@ class DriverController extends AsyncNotifier<DriverViewState> {
                 .arrive(s.ride!, developmentPosition: _position(s)),
           ),
   );
-  Future<void> start(String pin) => _command(
-    (s) async => s.ride == null
-        ? s
-        : s.copyWith(
-            ride: await ref.read(driverUseCasesProvider).start(s.ride!, pin),
-          ),
-  );
+  Future<void> start(String pin, {RideSnapshot? expectedRide}) =>
+      _command((s) async {
+        final ride = s.ride;
+        if (expectedRide != null &&
+            (ride?.id != expectedRide.id ||
+                ride?.version != expectedRide.version)) {
+          throw const Failure(
+            'RIDE_CHANGED',
+            'Chuyến đã thay đổi. Vui lòng mở lại hộp thoại nhập PIN.',
+          );
+        }
+        if (ride == null) return s;
+        return s.copyWith(
+          ride: await ref.read(driverUseCasesProvider).start(ride, pin),
+        );
+      });
   Future<void> complete() => _command(
     (s) async => s.ride == null
         ? s
@@ -520,17 +529,21 @@ class DriverController extends AsyncNotifier<DriverViewState> {
                 .complete(s.ride!, developmentPosition: _position(s)),
           ),
   );
-  Future<void> cash(int amount, String reason) => _command((s) async {
-    if (s.ride?.payment == null) return s;
-    final pending = await ref.read(recoveryRepositoryProvider).pending();
-    if (pending.any(
-      (p) => p.path == '/payments/${s.ride!.payment!.id}/cash-collections',
-    )) {
+  Future<void> cash(
+    int amount,
+    String reason, {
+    PaymentSnapshot? expectedPayment,
+  }) => _command((s) async {
+    final ride = s.ride;
+    final payment = ride?.payment;
+    if (expectedPayment != null &&
+        (payment == null || !payment.matchesBalance(expectedPayment))) {
       throw const Failure(
-        'PAYMENT_CONFIRMATION_PENDING',
-        'Có thao tác thu tiền chưa xác nhận. Hãy kiểm tra hoặc gửi lại thao tác đang chờ trước khi thu thêm.',
+        'PAYMENT_CHANGED',
+        'Khoản thanh toán đã thay đổi. Vui lòng kiểm tra số tiền còn phải thu.',
       );
     }
+    if (ride == null || ride.status != 'COMPLETED' || payment == null) return s;
     if (s.paymentNeedsRefresh) {
       throw const Failure(
         'PAYMENT_REFRESH_REQUIRED',
@@ -538,9 +551,9 @@ class DriverController extends AsyncNotifier<DriverViewState> {
       );
     }
     final rides = ref.read(rideRepositoryProvider);
-    await rides.cash(s.ride!.payment!, amount, reason);
+    await ref.read(collectDriverCashProvider)(payment, amount, reason);
     final results = await Future.wait<Object?>([
-      LoadResult.capture(() => rides.detail(s.ride!.id)),
+      LoadResult.capture(() => rides.detail(ride.id)),
       LoadResult.capture(rides.history),
       LoadResult.capture(ref.read(driverRepositoryProvider).earnings),
     ]);
@@ -586,8 +599,11 @@ class DriverController extends AsyncNotifier<DriverViewState> {
 
   void dismissRide() {
     final s = state.value;
-    if (s?.ride != null && !s!.ride!.active) {
-      state = AsyncData(s.copyWith(clearRide: true));
+    if (s != null && !s.busy && s.ride?.active == false) {
+      _revision++;
+      state = AsyncData(
+        s.copyWith(clearRide: true, paymentNeedsRefresh: false),
+      );
     }
   }
 }

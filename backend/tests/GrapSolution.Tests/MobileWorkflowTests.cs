@@ -64,7 +64,7 @@ public sealed class MobileWorkflowTests(ApiFactory factory) : IClassFixture<ApiF
         var canceled = await Ok(await Post(driver, "/rides/" + rideId + "/no-show", new { expectedVersion = 3, reasonCode = "Khách không xuất hiện sau khi chờ và liên hệ" })); Assert.Equal("CANCELED", canceled.GetProperty("status").GetString());
         using var verification = factory.Services.CreateScope(); Assert.False(await verification.ServiceProvider.GetRequiredService<GrapDbContext>().Set<Assignment>().AnyAsync(a => a.RideId == rideId && a.EndedAt == null));
     }
-    [Fact] public async Task Released_driver_cannot_recover_live_ride_data_through_history()
+    [Fact] public async Task Released_driver_can_only_read_the_terminal_ride_and_cannot_collect_cash()
     {
         string rideId;
         using (var scope = factory.Services.CreateScope())
@@ -77,5 +77,29 @@ public sealed class MobileWorkflowTests(ApiFactory factory) : IClassFixture<ApiF
         var oldDriver = await Login("driver-user-1"); var history = await Ok(await oldDriver.GetAsync("/api/v1/rides?pageSize=100"));
         Assert.DoesNotContain(history.GetProperty("items").EnumerateArray(), r => r.GetProperty("rideId").GetString() == rideId);
         Assert.Equal(HttpStatusCode.NotFound, (await oldDriver.GetAsync("/api/v1/rides/" + rideId)).StatusCode);
+
+        var payment = new Payment { RideId = rideId, DriverId = "driver-2", PayableAmount = 20000 };
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<GrapDbContext>();
+            var ride = await db.Set<Ride>().SingleAsync(r => r.Id == rideId);
+            ride.Change("COMPLETED");
+            var assignment = await db.Set<Assignment>().SingleAsync(a => a.RideId == rideId && a.EndedAt == null);
+            assignment.EndedAt = ride.EndedAt;
+            assignment.EndReason = ride.Status;
+            db.Add(payment);
+            await db.SaveChangesAsync();
+        }
+
+        var oldReceipt = await Ok(await oldDriver.GetAsync("/api/v1/rides/" + rideId));
+        Assert.False(oldReceipt.GetProperty("payment").GetProperty("canCollectCash").GetBoolean());
+        var completingDriver = await Login("driver-user-2");
+        var completedReceipt = await Ok(await completingDriver.GetAsync("/api/v1/rides/" + rideId));
+        Assert.True(completedReceipt.GetProperty("payment").GetProperty("canCollectCash").GetBoolean());
+        var cashRoute = "/payments/" + payment.Id + "/cash-collections";
+        var request = new { operationId = Guid.NewGuid().ToString(), collectedAmount = 10000, currency = "VND", reasonCode = "PARTIAL_OR_UNPAID" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await Post(oldDriver, cashRoute, request)).StatusCode);
+        var collection = await Ok(await Post(completingDriver, cashRoute, request));
+        Assert.Equal(10000, collection.GetProperty("paidAmount").GetInt64());
     }
 }

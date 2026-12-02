@@ -203,13 +203,22 @@ class DriverInfo {
 class PaymentSnapshot {
   final String id, status;
   final int payable, paid;
+  final bool canCollectCash;
   const PaymentSnapshot({
     required this.id,
     required this.status,
     required this.payable,
     required this.paid,
+    this.canCollectCash = false,
   });
   int get remaining => payable - paid;
+  String get cashCollectionPath => '/payments/$id/cash-collections';
+
+  bool matchesBalance(PaymentSnapshot other) =>
+      id == other.id &&
+      status == other.status &&
+      payable == other.payable &&
+      paid == other.paid;
 }
 
 class RideSnapshot {
