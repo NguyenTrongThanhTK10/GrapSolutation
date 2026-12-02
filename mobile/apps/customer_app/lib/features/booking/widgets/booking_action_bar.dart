@@ -4,6 +4,7 @@ import 'package:grap_customer/core/widgets/app_widgets.dart';
 
 class BookingActionBar extends StatelessWidget {
   final QuoteSnapshot? quote;
+  final String? service;
   final bool busy, hasRoute;
   final bool loadingQuotes;
   final VoidCallback? onChooseRoute;
@@ -12,6 +13,7 @@ class BookingActionBar extends StatelessWidget {
   const BookingActionBar({
     super.key,
     this.quote,
+    this.service,
     this.loadingQuotes = false,
     this.onChooseRoute,
     required this.busy,
@@ -24,37 +26,25 @@ class BookingActionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final currentQuote = quote;
     if (currentQuote == null) {
-      return _layout(
-        context,
-        summary: Text(
-          hasRoute
-              ? 'Giá hiển thị trước khi bạn xác nhận'
-              : 'Chọn điểm đón và điểm đến để xem giá',
-          style: const TextStyle(color: grapMuted, fontSize: 14),
-        ),
-        action: FilledButton(
-          onPressed: busy || loadingQuotes
-              ? null
-              : !hasRoute
-              ? onChooseRoute
-              : onQuote,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Flexible(
-                child: Text(
-                  loadingQuotes
-                      ? 'Đang so sánh giá…'
-                      : busy
-                      ? 'Đang xử lý…'
-                      : !hasRoute && onChooseRoute != null
-                      ? 'Chọn hành trình'
-                      : 'Xem giá chuyến đi',
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Icon(Icons.arrow_forward_rounded, size: 20),
-            ],
+      return GrapActionSurface(
+        child: SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: busy || loadingQuotes
+                ? null
+                : hasRoute
+                ? onQuote
+                : onChooseRoute,
+            child: Text(
+              loadingQuotes
+                  ? 'Đang so sánh giá…'
+                  : busy
+                  ? 'Đang xử lý…'
+                  : !hasRoute && onChooseRoute != null
+                  ? 'Chọn hành trình'
+                  : 'Xem giá chuyến đi',
+              textAlign: TextAlign.center,
+            ),
           ),
         ),
       );
@@ -82,10 +72,12 @@ class BookingActionBar extends StatelessWidget {
                     color: grapInk,
                   ),
                 ),
-                if (MediaQuery.sizeOf(context).height >= 500)
-                  const Text(
-                    'Thanh toán tiền mặt',
-                    style: TextStyle(color: grapMuted, fontSize: 14),
+                if (service != null || MediaQuery.sizeOf(context).height >= 500)
+                  Text(
+                    service == null
+                        ? 'Thanh toán tiền mặt'
+                        : '${serviceLabel(service!)} · Tiền mặt',
+                    style: const TextStyle(color: grapMuted, fontSize: 14),
                   ),
               ],
             ),
@@ -112,6 +104,7 @@ class BookingActionBar extends StatelessWidget {
                 : seconds == 0
                 ? 'Lấy báo giá mới'
                 : 'Xác nhận đặt xe',
+            textAlign: TextAlign.center,
           ),
         ),
       ),

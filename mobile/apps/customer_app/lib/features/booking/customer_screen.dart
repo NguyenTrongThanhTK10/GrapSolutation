@@ -31,6 +31,7 @@ class CustomerScreen extends ConsumerStatefulWidget {
 class _CustomerScreenState extends ConsumerState<CustomerScreen>
     with WidgetsBindingObserver {
   int tab = 0;
+  final _vehicleHeading = GlobalKey();
   CustomerController get controller =>
       ref.read(customerControllerProvider.notifier);
   @override
@@ -95,6 +96,16 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
               ),
             ),
           ),
+          IconButton(
+            tooltip: 'Liên hệ tin cậy',
+            icon: const Icon(Icons.health_and_safety_outlined, color: grapInk),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => const SafetyContactsScreen(),
+              ),
+            ),
+          ),
           const SizedBox(width: 8),
         ],
       ),
@@ -104,6 +115,7 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
           if (tab == 0 && booking != null && booking.ride == null)
             BookingActionBar(
               quote: booking.quote,
+              service: booking.service,
               busy: booking.busy,
               hasRoute:
                   booking.pickup != null &&
@@ -112,7 +124,7 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
               loadingQuotes: booking.pricing,
               onChooseRoute: () =>
                   _choosePlace(booking, pickup: booking.pickup == null),
-              onQuote: controller.quote,
+              onQuote: _showPrices,
               onBook: controller.book,
             ),
           NavigationBar(
@@ -158,10 +170,9 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
         data: (s) => RefreshIndicator(
           onRefresh: controller.refresh,
           child: ListView(
+            key: PageStorageKey((tab, tab == 0 ? s.ride?.id : null)),
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: tab == 0 && s.ride == null
-                ? EdgeInsets.zero
-                : const EdgeInsets.fromLTRB(20, 12, 20, 30),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
             children: [
               GrapRecoveryBanner(onRecovered: controller.refresh),
               if (s.error != null) GrapNotice(s.error!, error: true),
@@ -203,6 +214,25 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
         ),
       ),
     );
+  }
+
+  Future<void> _showPrices() async {
+    await controller.quote();
+    if (!mounted ||
+        tab != 0 ||
+        ref.read(customerControllerProvider).value?.quoteOptions.isNotEmpty !=
+            true) {
+      return;
+    }
+    await WidgetsBinding.instance.endOfFrame;
+    final heading = _vehicleHeading.currentContext;
+    if (heading != null && heading.mounted) {
+      await Scrollable.ensureVisible(
+        heading,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+    }
   }
 
   Future<void> _choosePlace(CustomerState s, {required bool pickup}) async {
@@ -274,36 +304,6 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
     }
   }
 
-  Widget _quickAction(IconData icon, String label, VoidCallback? onTap) =>
-      Expanded(
-        child: Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(18),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
-              child: Column(
-                children: [
-                  GrapIconBadge(icon, size: 38),
-                  const SizedBox(height: 8),
-                  Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: grapInk,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-
   Future<void> _gpsPickup() async {
     final actor = ref.read(sessionProvider).value?.id;
     final point = await Navigator.push<Place>(
@@ -323,168 +323,168 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
   }
 
   List<Widget> _booking(CustomerState s) {
-    final nearby = s.pickup == null
+    final pickup = s.pickup;
+    final dropoff = s.dropoff;
+    final availability = pickup == null
         ? null
-        : ref.watch(nearbyServicesProvider(s.pickup!));
-    final availability = nearby?.isLoading == false && nearby?.hasError == false
-        ? nearby?.asData?.value
-        : null;
-    final recent = uniquePlaces(s.history.map((r) => r.dropoff))
-        .where((p) => s.pickup == null || placeKey(p) != placeKey(s.pickup!))
-        .take(4)
-        .toList();
+        : ref.watch(nearbyServicesProvider(pickup)).asData?.value;
+    final recent = dropoff == null
+        ? uniquePlaces(s.history.map((r) => r.dropoff))
+              .where((p) => pickup == null || placeKey(p) != placeKey(pickup))
+              .take(4)
+              .toList()
+        : const <Place>[];
+    final quotes = s.quoteOptions;
+
     return [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Đi đâu hôm nay?',
-              style: TextStyle(
-                fontSize: MediaQuery.sizeOf(context).width < 360 ? 25 : 30,
-                fontWeight: FontWeight.w800,
-                color: grapInk,
-                letterSpacing: -.8,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xff123f31), Color(0xff086447)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Đi đâu hôm nay?',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -.6,
+                            ),
+                          ),
+                        ),
+                        if (pickup != null &&
+                            dropoff != null &&
+                            placeKey(pickup) != placeKey(dropoff))
+                          IconButton(
+                            tooltip: 'Đảo điểm đón và điểm đến',
+                            style: IconButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              disabledForegroundColor: Colors.white38,
+                              backgroundColor: Colors.white12,
+                            ),
+                            icon: const Icon(Icons.swap_vert_rounded),
+                            onPressed: s.busy ? null : controller.swapPlaces,
+                          ),
+                      ],
+                    ),
+                  ),
+                  Material(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        _placeField(s, pickup: true),
+                        const Divider(height: 1, indent: 64, endIndent: 16),
+                        _placeField(s, pickup: false),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 6),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                icon: const Icon(Icons.my_location_rounded, size: 18),
+                label: const Text('Vị trí của tôi'),
+                onPressed: s.busy ? null : _gpsPickup,
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.bookmark_border_rounded, size: 18),
+                label: const Text('Địa chỉ đã lưu'),
+                onPressed: s.busy ? null : _chooseSavedDestination,
+              ),
+            ],
+          ),
+          if (recent.isNotEmpty) ...[
+            const SizedBox(height: 8),
             const Text(
-              'Chọn hành trình, so sánh giá và xác nhận đặt xe.',
-              style: TextStyle(fontSize: 14, color: grapMuted),
+              'Điểm đến gần đây',
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
             ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                Chip(
-                  avatar: Icon(
-                    s.pickup != null && s.dropoff != null
-                        ? Icons.check_circle
-                        : Icons.route,
-                    color: grapGreen,
-                    size: 18,
-                  ),
-                  label: const Text('1. Hành trình'),
-                ),
-                Chip(
-                  avatar: Icon(
-                    s.quote != null ? Icons.check_circle : Icons.directions_car,
-                    color: grapGreen,
-                    size: 18,
-                  ),
-                  label: const Text('2. Chọn xe & giá'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: const Color(0xffe6ede8)),
-              ),
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(22),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  children: [
-                    _placeField(s, pickup: true),
-                    const Divider(height: 1, indent: 68, endIndent: 18),
-                    _placeField(s, pickup: false),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                ActionChip(
-                  avatar: const Icon(Icons.my_location, size: 18),
-                  label: const Text('Dùng vị trí hiện tại'),
-                  onPressed: s.busy ? null : _gpsPickup,
-                ),
-                ActionChip(
-                  avatar: const Icon(Icons.swap_vert, size: 18),
-                  label: const Text('Đảo hành trình'),
-                  onPressed: s.busy || s.pickup == null || s.dropoff == null
-                      ? null
-                      : controller.swapPlaces,
-                ),
+                for (final p in recent)
+                  ActionChip(
+                    avatar: const Icon(Icons.history_rounded, size: 18),
+                    label: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 210),
+                      child: Text(
+                        p.address,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    tooltip: p.address,
+                    onPressed: s.busy
+                        ? null
+                        : () => controller.selectDropoff(p),
+                  ),
               ],
             ),
-            if (recent.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              const Text(
-                'Đến gần đây',
-                style: TextStyle(fontSize: 13, color: grapMuted),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final p in recent)
-                    ActionChip(
-                      avatar: const Icon(Icons.history, size: 18),
-                      label: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 210),
-                        child: Text(
-                          p.address,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      tooltip: p.address,
-                      onPressed: s.busy
-                          ? null
-                          : () => controller.selectDropoff(p),
-                    ),
-                ],
-              ),
-            ],
-            if (s.pickup != null) ...[
-              const SizedBox(height: 14),
-              NearbyServicesPanel(pickup: s.pickup!, service: s.service),
-            ],
-            const SizedBox(height: 20),
-            const Text(
-              'Chọn cách bạn di chuyển',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: grapInk,
-              ),
+          ],
+          const SizedBox(height: 20),
+          Text(
+            'Chọn loại xe',
+            key: _vehicleHeading,
+            style: const TextStyle(
+              fontSize: 21,
+              fontWeight: FontWeight.w700,
+              color: grapInk,
             ),
-            const SizedBox(height: 6),
-            const Text(
-              'Xem giá một lần cho cả 3 loại xe. Thời gian hiển thị là thời gian di chuyển của tuyến.',
-              style: TextStyle(fontSize: 13, height: 1.5, color: grapMuted),
+          ),
+          if (s.demo)
+            const GrapNotice(
+              'Đang dùng địa điểm và tuyến mẫu. Giá, quãng đường và thời gian là dữ liệu thử nghiệm.',
             ),
-            const SizedBox(height: 14),
-            RideServicePicker(
-              selected: s.service,
-              enabled: !s.busy,
-              onSelected: controller.selectService,
-              quotes: s.quoteOptions,
-              errors: s.quoteErrors,
-              loading: s.pricing,
-              availability: availability,
-            ),
-            if (s.quoteOptions.length > 1)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: s.busy
+          const SizedBox(height: 12),
+          RideServicePicker(
+            selected: s.service,
+            enabled: !s.busy,
+            onSelected: controller.selectService,
+            quotes: quotes,
+            errors: s.quoteErrors,
+            loading: s.pricing,
+            availability: availability,
+          ),
+          if (quotes.length > 1)
+            Align(
+              alignment: Alignment.centerRight,
+              child: ExpiryBuilder(
+                deadline: quotes.values
+                    .map((quote) => quote.expiresAt)
+                    .reduce((a, b) => a.isAfter(b) ? a : b),
+                builder: (seconds) => TextButton.icon(
+                  onPressed: s.busy || seconds == 0
                       ? null
                       : () {
                           final choices =
-                              s.quoteOptions.entries
-                                  .where((e) => !e.value.expired)
+                              quotes.entries
+                                  .where((entry) => !entry.value.expired)
                                   .toList()
                                 ..sort(
                                   (a, b) => a.value.fare.payable.compareTo(
@@ -499,80 +499,19 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
                   label: const Text('Chọn giá thấp nhất'),
                 ),
               ),
-            const SizedBox(height: 18),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: const Color(0xffe6ede8)),
-              ),
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
-                    child: Text(
-                      'Xem trước hành trình',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  GrapMap(
-                    pickup: s.pickup,
-                    dropoff: s.dropoff,
-                    height: 190,
-                    borderRadius: 16,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    '${serviceLabel(s.service)} · Thanh toán tiền mặt',
-                    style: const TextStyle(fontSize: 13, color: grapMuted),
-                  ),
-                  if (s.quote != null)
-                    Text(
-                      '${(s.quote!.distanceMeters / 1000).toStringAsFixed(1)} km · Khoảng ${(s.quote!.durationSeconds / 60).ceil()} phút di chuyển',
-                      style: const TextStyle(fontSize: 13, color: grapMuted),
-                    ),
-                ],
+            ),
+          if (pickup != null) ...[
+            const SizedBox(height: 20),
+            GrapCard(
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
+              child: NearbyServicesPanel(
+                pickup: pickup,
+                dropoff: dropoff,
+                service: s.service,
               ),
             ),
-            const SizedBox(height: 18),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _quickAction(
-                  Icons.bookmark_border_rounded,
-                  'Địa chỉ đã lưu',
-                  s.busy ? null : _chooseSavedDestination,
-                ),
-                const SizedBox(width: 10),
-                _quickAction(
-                  Icons.history_rounded,
-                  'Hành trình',
-                  () => setState(() => tab = 1),
-                ),
-                const SizedBox(width: 10),
-                _quickAction(
-                  Icons.shield_outlined,
-                  'An toàn',
-                  () => Navigator.push(
-                    context,
-                    MaterialPageRoute<void>(
-                      builder: (_) => const SafetyContactsScreen(),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (s.demo)
-              const GrapNotice(
-                'Đang dùng địa điểm và tuyến mẫu. Giá, quãng đường và thời gian demo không phải dữ liệu định tuyến thực tế.',
-              ),
           ],
-        ),
+        ],
       ),
     ];
   }
@@ -580,20 +519,11 @@ class _CustomerScreenState extends ConsumerState<CustomerScreen>
   List<Widget> _activeRide(CustomerState s) {
     final ride = s.ride!;
     return [
-      Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 8,
-        children: [
-          Text(
-            ride.code,
-            style: const TextStyle(fontSize: 14, color: grapMuted),
-          ),
-          GrapStatus(ride.status),
-        ],
+      Text(
+        '${ride.code} · ${serviceLabel(ride.service)}',
+        style: const TextStyle(fontSize: 14, color: grapMuted),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 6),
       Text(
         stateLabel(ride.status),
         style: const TextStyle(

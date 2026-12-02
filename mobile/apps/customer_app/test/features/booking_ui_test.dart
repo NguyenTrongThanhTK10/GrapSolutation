@@ -39,6 +39,8 @@ class SignedIn extends SessionController {
 
 class BookingController extends CustomerController {
   int quoteCalls = 0, bookCalls = 0;
+  final bool compareQuotes;
+  BookingController({this.compareQuotes = false});
   String? get destinationId => state.value?.dropoff?.id;
   String? get selectedService => state.value?.service;
   @override
@@ -54,7 +56,13 @@ class BookingController extends CustomerController {
   @override
   Future<void> quote() async {
     quoteCalls++;
-    state = AsyncData(state.value!.copyWith(quote: _newQuote()));
+    final result = _newQuote();
+    state = AsyncData(
+      state.value!.copyWith(
+        quote: result,
+        quoteOptions: compareQuotes ? {'BIKE': result, 'CAR_4': result} : null,
+      ),
+    );
   }
 
   QuoteSnapshot _newQuote() => QuoteSnapshot(
@@ -283,4 +291,37 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+  testWidgets('booking uses one map for both route endpoints', (tester) async {
+    await mount(
+      tester,
+      const CustomerScreen(user: user),
+      controller: BookingController(),
+    );
+    final map = find.byType(GrapMap);
+    expect(map, findsOneWidget);
+    expect(tester.widget<GrapMap>(map).pickup, pickup);
+    expect(tester.widget<GrapMap>(map).dropoff, dropoff);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('requesting quotes brings the vehicle comparison into view', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await mount(
+      tester,
+      const CustomerScreen(user: user),
+      controller: BookingController(compareQuotes: true),
+      scale: 1.6,
+    );
+    final heading = find.text('Chọn loại xe');
+    await tester.tap(find.text('Xem giá chuyến đi'));
+    await tester.pumpAndSettle();
+    expect(heading.hitTestable(), findsOneWidget);
+    expect(find.text('Xác nhận đặt xe').hitTestable(), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

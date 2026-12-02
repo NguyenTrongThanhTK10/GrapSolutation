@@ -5,8 +5,16 @@ import 'package:grap_customer/core/widgets/app_widgets.dart';
 
 class NearbyServicesPanel extends ConsumerWidget {
   final Place pickup;
+  final Place? dropoff;
   final String? service;
-  const NearbyServicesPanel({super.key, required this.pickup, this.service});
+
+  const NearbyServicesPanel({
+    super.key,
+    required this.pickup,
+    this.dropoff,
+    this.service,
+  });
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = nearbyServicesProvider(pickup);
@@ -19,9 +27,9 @@ class NearbyServicesPanel extends ConsumerWidget {
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text(
-              'Xe gần điểm đón',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            Text(
+              dropoff == null ? 'Xe gần điểm đón' : 'Bản đồ hành trình',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
             IconButton(
               tooltip: 'Cập nhật xe gần đây',
@@ -32,26 +40,6 @@ class NearbyServicesPanel extends ConsumerWidget {
             ),
           ],
         ),
-        if (service != null) ...[
-          ExpiryBuilder(
-            deadline:
-                data?.freshUntil ?? DateTime.fromMillisecondsSinceEpoch(0),
-            builder: (seconds) => GrapMap(
-              pickup: pickup,
-              height: 260,
-              nearbyDrivers: seconds == 0 || data?.inServiceZone != true
-                  ? const []
-                  : data!.drivers
-                        .where(
-                          (driver) =>
-                              driver.service == service &&
-                              driver.freshUntil.isAfter(DateTime.now()),
-                        )
-                        .toList(),
-            ),
-          ),
-          const SizedBox(height: 10),
-        ],
         state.when(
           skipLoadingOnRefresh: false,
           loading: () => const LinearProgressIndicator(
@@ -87,20 +75,45 @@ class NearbyServicesPanel extends ConsumerWidget {
                       color: grapGreen,
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Tự cập nhật vị trí xe gần đúng. Chọn loại xe bên dưới để xem trên bản đồ; tài xế xác nhận sau khi bạn đặt.',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.5,
-                      color: grapMuted,
+                  if (service != null)
+                    const Text(
+                      'Vị trí xe hiển thị gần đúng.',
+                      style: TextStyle(fontSize: 13, color: grapMuted),
                     ),
-                  ),
                 ],
               );
             },
           ),
         ),
+        if (service != null) ...[
+          const SizedBox(height: 10),
+          ExpiryBuilder(
+            deadline:
+                data?.freshUntil ?? DateTime.fromMillisecondsSinceEpoch(0),
+            builder: (seconds) => GrapMap(
+              pickup: pickup,
+              dropoff: dropoff,
+              height: 240,
+              nearbyDrivers: seconds == 0 || data?.inServiceZone != true
+                  ? const []
+                  : data!.drivers
+                        .where(
+                          (driver) =>
+                              driver.service == service &&
+                              driver.freshUntil.isAfter(DateTime.now()),
+                        )
+                        .toList(),
+            ),
+          ),
+          if (dropoff != null)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Đường nối hai điểm chỉ mang tính minh họa.',
+                style: TextStyle(fontSize: 13, color: grapMuted),
+              ),
+            ),
+        ],
       ],
     );
   }

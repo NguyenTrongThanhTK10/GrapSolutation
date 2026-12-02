@@ -45,7 +45,8 @@ class History extends Fake implements JourneyRepository {
 class DrivingController extends DriverController {
   int acceptCalls = 0, toggleCalls = 0, arriveCalls = 0, completeCalls = 0;
   DriverViewState? initial;
-  DrivingController({this.initial});
+  final RideSnapshot? acceptedRide;
+  DrivingController({this.initial, this.acceptedRide});
   @override
   Future<DriverViewState> build() async =>
       initial ??
@@ -96,6 +97,11 @@ class DrivingController extends DriverController {
   @override
   Future<void> accept() async {
     acceptCalls++;
+    if (acceptedRide != null) {
+      state = AsyncData(
+        state.value!.copyWith(ride: acceptedRide, clearOffer: true),
+      );
+    }
   }
 }
 

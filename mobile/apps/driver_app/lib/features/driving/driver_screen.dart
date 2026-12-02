@@ -86,6 +86,15 @@ class _DriverScreenState extends ConsumerState<DriverScreen>
     }
   }
 
+  Future<void> _acceptOffer(DriverOffer offer) async {
+    await controller.accept();
+    if (!mounted) return;
+    final ride = ref.read(driverControllerProvider).value?.ride;
+    if (tab != 0 && ride?.id == offer.rideId && ride?.active == true) {
+      setState(() => tab = 0);
+    }
+  }
+
   Future<void> _tripAction(RideSnapshot ride) async {
     if (ride.status == 'ASSIGNED') {
       await controller.arrive();
@@ -161,7 +170,7 @@ class _DriverScreenState extends ConsumerState<DriverScreen>
             DriverOfferBar(
               offer: offer,
               busy: current.busy,
-              onAccept: controller.accept,
+              onAccept: () => _acceptOffer(offer),
               onReject: controller.reject,
             ),
           if (offer == null &&
@@ -224,81 +233,72 @@ class _DriverScreenState extends ConsumerState<DriverScreen>
             ),
           ),
         ),
-        data: (s) => tab == 0 && s.ride == null
-            ? Column(
-                children: [
-                  GrapRecoveryBanner(onRecovered: controller.refresh),
-                  if (s.error != null) GrapNotice(s.error!, error: true),
-                  if (s.message != null) GrapNotice(s.message!),
-                  Expanded(
-                    child: DriverMapHome(
-                      view: s,
-                      name: widget.user.name.split(' ').last,
-                      onEarnings: () => setState(() => tab = 1),
-                      onChoosePlace: controller.choosePlace,
-                      onPublish: controller.publishLocation,
-                      onRefresh: controller.refresh,
-                    ),
+        data: (s) => RefreshIndicator(
+          onRefresh: controller.refresh,
+          child: ListView(
+            key: PageStorageKey((tab, tab == 0 ? s.ride?.id : null)),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
+            children: [
+              GrapRecoveryBanner(onRecovered: controller.refresh),
+              if (s.error != null) GrapNotice(s.error!, error: true),
+              if (s.message != null) GrapNotice(s.message!),
+              if (tab == 0) ...[
+                if (s.ride == null)
+                  DriverMapHome(
+                    view: s,
+                    onEarnings: () => setState(() => tab = 1),
+                    onChoosePlace: controller.choosePlace,
+                    onPublish: controller.publishLocation,
+                    onRefresh: controller.refresh,
+                  )
+                else
+                  ..._home(s),
+              ],
+              if (tab == 1) ..._earnings(s),
+              if (tab == 2) ...[
+                const Text(
+                  'Đối tác tài xế',
+                  style: TextStyle(
+                    fontSize: 27,
+                    fontWeight: FontWeight.w700,
+                    color: grapInk,
                   ),
-                ],
-              )
-            : RefreshIndicator(
-                onRefresh: controller.refresh,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 30),
-                  children: [
-                    GrapRecoveryBanner(onRecovered: controller.refresh),
-                    if (s.error != null) GrapNotice(s.error!, error: true),
-                    if (s.message != null) GrapNotice(s.message!),
-                    if (tab == 0) ..._home(s),
-                    if (tab == 1) ..._earnings(s),
-                    if (tab == 2) ...[
-                      const Text(
-                        'Đối tác tài xế',
-                        style: TextStyle(
-                          fontSize: 27,
-                          fontWeight: FontWeight.w700,
-                          color: grapInk,
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      GrapAccountPanel(
-                        extra: ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(
-                            Icons.badge_outlined,
-                            color: grapGreen,
-                          ),
-                          title: const Text(
-                            'Hồ sơ, xe & giấy tờ',
-                            style: TextStyle(fontSize: 14),
-                          ),
-                          subtitle: Text(
-                            s.availability?.reviewStatus == 'APPROVED'
-                                ? 'Hồ sơ đã được duyệt'
-                                : 'Hoàn thiện hồ sơ để bật nhận chuyến',
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () async {
-                            await Navigator.push(
-                              context,
-                              MaterialPageRoute<void>(
-                                builder: (_) => const OnboardingScreen(),
-                              ),
-                            );
-                            if (mounted) await controller.refresh();
-                          },
-                        ),
-                      ),
-                      const GrapNotice(
-                        'Vị trí hiện được gửi khi ứng dụng đang mở. Nếu mất GPS, hệ thống ngừng xét chuyến mới nhưng vẫn giữ chuyến đang thực hiện.',
-                      ),
-                    ],
-                  ],
                 ),
-              ),
+                const SizedBox(height: 22),
+                GrapAccountPanel(
+                  extra: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.badge_outlined, color: grapGreen),
+                    title: const Text(
+                      'Hồ sơ, xe & giấy tờ',
+                      style: TextStyle(fontSize: 14),
+                    ),
+                    subtitle: Text(
+                      s.availability?.reviewStatus == 'APPROVED'
+                          ? 'Hồ sơ đã được duyệt'
+                          : 'Hoàn thiện hồ sơ để bật nhận chuyến',
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const OnboardingScreen(),
+                        ),
+                      );
+                      if (mounted) await controller.refresh();
+                    },
+                  ),
+                ),
+                const GrapNotice(
+                  'Vị trí hiện được gửi khi ứng dụng đang mở. Nếu mất GPS, hệ thống ngừng xét chuyến mới nhưng vẫn giữ chuyến đang thực hiện.',
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

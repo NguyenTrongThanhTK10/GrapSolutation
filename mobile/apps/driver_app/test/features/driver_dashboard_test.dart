@@ -129,6 +129,49 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets('GPS recovery can be reached in landscape with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(640, 320);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await mount(
+      tester,
+      const DriverScreen(user: user),
+      controller: DrivingController(
+        initial: const DriverViewState(availability: approved),
+      ),
+      scale: 1.6,
+    );
+    final retry = find.widgetWithText(TextButton, 'Cập nhật vị trí');
+    await tester.ensureVisible(retry);
+    await tester.pumpAndSettle();
+    expect(retry.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('accepting an offer opens the active trip from another tab', (
+    tester,
+  ) async {
+    final controller = DrivingController(acceptedRide: trip('ASSIGNED'));
+    await mount(tester, const DriverScreen(user: user), controller: controller);
+    await tester.tap(find.text('Thu nhập'));
+    await tester.pumpAndSettle();
+    controller.receive(offer());
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Nhận chuyến'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      0,
+    );
+    expect(
+      find.byKey(const ValueKey('driver-trip-action')).hitTestable(),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets(
     'wallet amounts stay readable with large text on a narrow screen',
     (tester) async {
